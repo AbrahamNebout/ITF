@@ -3,4 +3,5 @@
 # found" quand un script édité/committé sous Windows est monté dans un
 # conteneur Linux (cf topics.sh, Level 3).
 *.sh text eol=lf
+*.joblib filter=lfs diff=lfs merge=lfs -text
 ml/models/random_forest.joblib filter=lfs diff=lfs merge=lfs -text
