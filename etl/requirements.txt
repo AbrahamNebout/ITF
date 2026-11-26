@@ -1,0 +1,8 @@
+# etl/requirements.txt
+boto3
+pandas
+sqlalchemy
+psycopg2-binary
+scikit-learn
+xgboost
+joblib

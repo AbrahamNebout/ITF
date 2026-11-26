@@ -55,66 +55,42 @@ services:
     networks:
       - waba-network
 
-  iceberg-rest:
-    image: tabulario/iceberg-rest:1.6.0
-    container_name: waba-iceberg-rest
-    user: root
+  postgres:
+    image: postgres:16
+    container_name: waba-postgres
+    environment:
+      POSTGRES_USER: waba
+      POSTGRES_PASSWORD: waba_pwd
+      POSTGRES_DB: waba_dwh
     ports:
-      - "8181:8181"
-    environment:
-      CATALOG_WAREHOUSE: s3://lakehouse/
-      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
-      CATALOG_S3_ENDPOINT: http://minio:9000
-      CATALOG_S3_PATH__STYLE__ACCESS: "true"
-      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
-      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin123}
-      AWS_REGION: us-east-1
-      CATALOG_CATALOG__IMPL: org.apache.iceberg.jdbc.JdbcCatalog
-      CATALOG_URI: jdbc:sqlite:/data/iceberg_catalog.db
-      CATALOG_JDBC_SCHEMA__VERSION: V1
+      - "5432:5432"
     volumes:
-      - iceberg-catalog-data:/data
-    depends_on:
-      minio-init:
-        condition: service_completed_successfully
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U waba"]
+      interval: 5s
+      retries: 5
     networks:
       - waba-network
 
-  spark-job-runner:
-    build: ./spark-jobs
-    container_name: waba-spark-runner
-    environment:
-      MINIO_ENDPOINT: http://minio:9000
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin123}
-      ICEBERG_CATALOG_URI: http://iceberg-rest:8181
-      AWS_REGION: us-east-1
-      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}        
-      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin123}  
+  etl:
+    build: ./etl
+    container_name: waba-etl
     depends_on:
-      - iceberg-rest
-    volumes:
-      - ./spark-jobs:/app
-      - spark-ivy-cache:/root/.ivy2
+      postgres:
+        condition: service_healthy
+    environment:
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minioadmin123}
+      - POSTGRES_DSN=postgresql+psycopg2://waba:waba_pwd@postgres:5432/waba_dwh
+    # Lance le pipeline une fois, ou boucle toutes les X minutes — au choix
+    command: ["python", "run_pipeline.py"]
+
     networks:
       - waba-network
-    command: tail -f /dev/null
-
-  trino:
-    image: trinodb/trino:latest
-    container_name: waba-trino
-    ports:
-      - "8080:8080"
-    volumes:
-      - ./infra/trino/catalog:/etc/trino/catalog
-    environment:
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin123}
-    depends_on:
-      - iceberg-rest
-    networks:
-      - waba-network
-
+    profiles: ["manual"]
+  
 networks:
   waba-network:
     name: waba-network
@@ -122,5 +98,5 @@ networks:
 
 volumes:
   minio-data:
-  spark-ivy-cache:
-  iceberg-catalog-data:
+  pgdata:
+
